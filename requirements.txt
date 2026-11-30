@@ -1,0 +1,9 @@
+torch>=2.1
+nibabel>=5.0
+numpy>=1.24
+pandas>=2.0
+scikit-learn>=1.3
+scipy>=1.10
+pyyaml>=6.0
+matplotlib>=3.7
+# preprocessing (installed separately, see README): clinica, clinicadl, HD-BET or SynthStrip, FastSurfer

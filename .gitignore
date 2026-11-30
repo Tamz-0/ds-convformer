@@ -1,0 +1,55 @@
+# ===== Python / environment =====
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.ipynb_checkpoints/
+.pytest_cache/
+.mypy_cache/
+
+# ===== Datasets (never commit - large and covered by data-use agreements) =====
+# OASIS-1 raw discs and anything prepared from them
+oasis_cross-sectional_disc*/
+oasis_cross-sectional*.tar.gz
+oasis_cross-sectional*.csv
+oasis_cross-sectional*.xlsx
+data_oasis/
+# Kaggle set (not used - no subject IDs, leakage risk)
+AugmentedAlzheimerDataset/
+OriginalDataset/
+# ADNI / AIBL (redistribution is forbidden by the data use agreement)
+data/
+caps/
+bids/
+ADNI*/
+AIBL*/
+*.nii
+*.nii.gz
+*.img
+*.hdr
+*.mgz
+*.dcm
+
+# ===== Training outputs / checkpoints =====
+runs/
+runs_*/
+results/
+synthetic/
+*.pt
+*.pth
+*.ckpt
+*.npz
+*.log
+
+# ===== OS / editor =====
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# ===== Local temp =====
+tmp/
+*.tmp

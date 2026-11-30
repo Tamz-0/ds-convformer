@@ -1,0 +1,46 @@
+# Tiny CPU configuration for the synthetic smoke test only (tests/run_smoke_test.sh)
+splits_dir: synthetic/splits
+cache_dir: synthetic/cache
+out_dir: synthetic/runs
+
+model:
+  img_size: 64
+  patch_size: 32
+  dim: 64
+  depth: 2
+  heads: 4
+  drop_path: 0.1
+  head_dropout: 0.3
+  use_clinical: true
+  use_local: true
+  use_global: true
+  use_asymmetry: true
+  use_cross_attn: true
+
+medicalnet_weights: null
+
+train:
+  batch_size: 8
+  accum_steps: 1
+  epochs: 6
+  patience: 15
+  warmup_epochs: 1
+  num_workers: 0
+  loss: focal
+  focal_gamma: 2.0
+  label_smoothing: 0.05
+  aux_weight: 0.3
+  mixup_alpha: 0.0
+  select_metric: auc
+
+stage_adcn:
+  lr_enc: 3.0e-4
+  lr_fusion: 3.0e-4
+  lr_head: 3.0e-4
+  freeze_early_epochs: 0
+
+stage_mci:
+  lr_enc: 1.0e-4
+  lr_fusion: 2.0e-4
+  lr_head: 3.0e-4
+  freeze_early_epochs: 2

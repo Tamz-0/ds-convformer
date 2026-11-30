@@ -1,0 +1,48 @@
+# Low-memory configuration for a 4 GB laptop GPU (e.g. RTX 3050).
+# If training runs out of memory: lower img_size to 80, or batch_size to 1 (raise accum_steps to keep
+# the effective batch at 16). If it has spare memory, try img_size: 128.
+splits_dir: data/splits
+cache_dir: data/cache
+out_dir: runs
+
+model:
+  img_size: 96
+  patch_size: 48
+  dim: 192
+  depth: 4
+  heads: 6
+  drop_path: 0.1
+  head_dropout: 0.3
+  use_clinical: true
+  use_local: true
+  use_global: true
+  use_asymmetry: true
+  use_cross_attn: true
+
+medicalnet_weights: null
+
+train:
+  batch_size: 2
+  accum_steps: 8               # effective batch = 16
+  epochs: 100
+  patience: 15
+  warmup_epochs: 5
+  num_workers: 2
+  loss: focal
+  focal_gamma: 2.0
+  label_smoothing: 0.05
+  aux_weight: 0.3
+  mixup_alpha: 0.0
+  select_metric: balanced_accuracy
+
+stage_adcn:
+  lr_enc: 1.0e-4
+  lr_fusion: 1.0e-4
+  lr_head: 1.0e-4
+  freeze_early_epochs: 0
+
+stage_mci:
+  lr_enc: 1.0e-5
+  lr_fusion: 5.0e-5
+  lr_head: 1.0e-4
+  freeze_early_epochs: 10

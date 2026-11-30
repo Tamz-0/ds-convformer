@@ -1,0 +1,54 @@
+# OASIS-1 (AD vs CN) on a 4 GB laptop GPU (RTX 3050). Prepare data first:
+#   python src/oasis_prepare.py --oasis-root . --out data_oasis
+splits_dir: data_oasis/splits
+cache_dir: data_oasis/cache
+out_dir: runs_oasis
+
+data:
+  # Hippocampus centres (voxels, RAS-reoriented 176x208x176 OASIS T88_111 grid), checked visually on
+  # OAS1_0001 and OAS1_0003. All OASIS T88_111 scans share this grid.
+  hippo_voxel:
+    left: [62, 95, 58]
+    right: [116, 95, 58]
+
+model:
+  img_size: 96
+  patch_size: 48
+  dim: 192
+  depth: 4
+  heads: 6
+  drop_path: 0.1
+  head_dropout: 0.3
+  use_clinical: true           # age, sex, education (APOE not available in OASIS-1 -> neutral)
+  use_local: true
+  use_global: true
+  use_asymmetry: true
+  use_cross_attn: true
+
+medicalnet_weights: null
+
+train:
+  batch_size: 2
+  accum_steps: 8
+  epochs: 60
+  patience: 12
+  warmup_epochs: 3
+  num_workers: 2
+  loss: focal
+  focal_gamma: 2.0
+  label_smoothing: 0.05
+  aux_weight: 0.0              # no hippocampal volumes in OASIS-1
+  mixup_alpha: 0.0
+  select_metric: auc
+
+stage_adcn:
+  lr_enc: 1.0e-4
+  lr_fusion: 1.0e-4
+  lr_head: 1.0e-4
+  freeze_early_epochs: 0
+
+stage_mci:                     # unused for OASIS-1 (no MCI conversion labels)
+  lr_enc: 1.0e-5
+  lr_fusion: 5.0e-5
+  lr_head: 1.0e-4
+  freeze_early_epochs: 10
