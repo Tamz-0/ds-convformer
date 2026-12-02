@@ -1,0 +1,89 @@
+{
+  "n_subjects": 40,
+  "n_models": 5,
+  "cube_mm": 24,
+  "stride_mm": 24,
+  "n_positions": 392,
+  "groups": {
+    "AD_correct": 15,
+    "AD_wrong": 5,
+    "CN_correct": 13,
+    "CN_wrong": 7
+  },
+  "hippocampal_share_of_abs_evidence": 0.7259398102760315,
+  "hippocampal_share_of_brain_volume": 0.12448838336340255,
+  "hippocampal_enrichment": 5.831385954759257,
+  "top10_cells": [
+    {
+      "cell_centre_vox": "(60,108,60)",
+      "mean_evidence_AD_subjects": 0.9559999704360962,
+      "mean_evidence_CN_subjects": 0.7019000053405762,
+      "mean_abs_evidence": 0.8288999795913696,
+      "overlaps_hippocampal_box": true
+    },
+    {
+      "cell_centre_vox": "(108,108,60)",
+      "mean_evidence_AD_subjects": 0.8366000056266785,
+      "mean_evidence_CN_subjects": 0.614300012588501,
+      "mean_abs_evidence": 0.7257000207901001,
+      "overlaps_hippocampal_box": true
+    },
+    {
+      "cell_centre_vox": "(84,84,36)",
+      "mean_evidence_AD_subjects": -0.35370001196861267,
+      "mean_evidence_CN_subjects": -0.5328999757766724,
+      "mean_abs_evidence": 0.44359999895095825,
+      "overlaps_hippocampal_box": true
+    },
+    {
+      "cell_centre_vox": "(84,84,60)",
+      "mean_evidence_AD_subjects": -0.4138999879360199,
+      "mean_evidence_CN_subjects": -0.40700000524520874,
+      "mean_abs_evidence": 0.4106000065803528,
+      "overlaps_hippocampal_box": true
+    },
+    {
+      "cell_centre_vox": "(132,108,60)",
+      "mean_evidence_AD_subjects": 0.44600000977516174,
+      "mean_evidence_CN_subjects": 0.30379998683929443,
+      "mean_abs_evidence": 0.3926999866962433,
+      "overlaps_hippocampal_box": true
+    },
+    {
+      "cell_centre_vox": "(132,84,60)",
+      "mean_evidence_AD_subjects": -0.18469999730587006,
+      "mean_evidence_CN_subjects": -0.17159999907016754,
+      "mean_abs_evidence": 0.25769999623298645,
+      "overlaps_hippocampal_box": true
+    },
+    {
+      "cell_centre_vox": "(60,84,60)",
+      "mean_evidence_AD_subjects": 0.1404999941587448,
+      "mean_evidence_CN_subjects": 0.23260000348091125,
+      "mean_abs_evidence": 0.22220000624656677,
+      "overlaps_hippocampal_box": true
+    },
+    {
+      "cell_centre_vox": "(108,108,36)",
+      "mean_evidence_AD_subjects": -0.1858000010251999,
+      "mean_evidence_CN_subjects": -0.225600004196167,
+      "mean_abs_evidence": 0.20569999516010284,
+      "overlaps_hippocampal_box": true
+    },
+    {
+      "cell_centre_vox": "(36,84,60)",
+      "mean_evidence_AD_subjects": -0.17980000376701355,
+      "mean_evidence_CN_subjects": -0.21359999477863312,
+      "mean_abs_evidence": 0.19789999723434448,
+      "overlaps_hippocampal_box": true
+    },
+    {
+      "cell_centre_vox": "(60,84,36)",
+      "mean_evidence_AD_subjects": -0.16099999845027924,
+      "mean_evidence_CN_subjects": -0.15320000052452087,
+      "mean_abs_evidence": 0.18129999935626984,
+      "overlaps_hippocampal_box": true
+    }
+  ],
+  "minutes": 21.3
+}

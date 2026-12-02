@@ -1,120 +1,156 @@
 # DS-ConvFormer
 
-Dual-stream CNN–Transformer for predicting MCI-to-Alzheimer's conversion (sMCI vs. pMCI within 36 months)
-from a single baseline T1-weighted MRI, with a leakage-free protocol, external validation and quantitative
-explainability.
+**A hippocampus-aware dual-stream CNN–Transformer for Alzheimer's disease detection from structural MRI, evaluated under a leakage-free protocol.**
+
+DS-ConvFormer pairs a whole-brain 3D ResNet with a weight-shared encoder of mirrored left and right hippocampal patches (plus their absolute difference). The two streams are fused by cross-attention and conditioned on age, sex and education through FiLM. It trains on a 4 GB laptop GPU (NVIDIA RTX 3050).
+
+Capstone project, School of Computer Science and Engineering, Lovely Professional University. Team: Taha Murad Zaman, Saket Kumar Singh, Raunak Raj, Soham Biswas and Utsav Mukherjee. Supervisor: Dr. Nahita Pathania.
+
+---
+
+## Results (OASIS-1, AD vs. cognitively normal)
+
+**Cohort:** 198 subjects aged ≥60 (100 AD, of whom 70 have very mild dementia at CDR 0.5; 98 CN). The split is subject-level and stratified. 40 subjects (20 AD, 20 CN) are held out as the test set, which was opened **once**. Every modeling decision was made by 5-fold cross-validation on the other 158 subjects.
+
+### Held-out test set (40 subjects)
+
+| Model | AUC [95% CI] | Balanced acc. | Sens. / Spec. | DeLong p vs. ours (Holm) |
+|---|---|---|---|---|
+| Voxel SVM | 0.645 | 0.550 | 0.50 / 0.60 | 0.035 |
+| Brain volume + logistic regression | 0.722 | 0.700 | 0.60 / 0.80 | 0.125 |
+| **DS-ConvFormer (5-fold ensemble)** | **0.847** [0.707–0.947] | 0.700 | 0.65 / 0.75 | – |
+
+<p align="center"><img src="docs/figures/roc_cm.png" width="560" alt="ROC curves and confusion matrix on the test set"></p>
+
+### Ablations (5-fold CV, pooled out-of-fold AUC, 158 subjects)
+
+| Variant | OOF AUC [95% CI] | ΔAUC | paired DeLong p |
+|---|---|---|---|
+| **Full DS-ConvFormer** | **0.764** [0.689–0.833] | – | – |
+| without hippocampal (local) stream | 0.612 [0.517–0.697] | −0.152 | **0.001** |
+| without clinical covariates (FiLM) | 0.691 [0.606–0.771] | −0.073 | **0.012** |
+| without asymmetry tokens | 0.721 [0.642–0.797] | −0.043 | 0.148 |
+| without cross-attention | 0.749 [0.669–0.821] | −0.015 | 0.588 |
+| Brain volume + LR (baseline) | 0.733 [0.652–0.808] | −0.031 | 0.487 |
+
+<p align="center"><img src="docs/figures/ablation.png" width="560" alt="Ablation results"></p>
+
+### Explainability (occlusion sensitivity, test set)
+
+72.6% of the model's evidence comes from the regions around the two hippocampi, which make up 12.4% of brain volume: a **5.8× enrichment**. The fusion gate weights the global and local streams equally (0.50 / 0.50). Grad-CAM of the global stream passed the randomisation sanity check (ρ = 0.13) but was diffuse, because its last feature map is only 3×3×3.
+
+<p align="center"><img src="results_oasis_v3/occlusion/occlusion_figure.png" width="520" alt="Occlusion maps"></p>
+
+**Limitations:** this is one small cohort, and the 40-subject test set gives wide confidence intervals. OASIS-1 is cross-sectional, so the model detects existing dementia rather than predicting future MCI-to-AD conversion. There is no external cohort yet, and the model's probabilities are not well calibrated.
+
+### Configurations tried (all reported)
+
+| Version | Change | Result |
+|---|---|---|
+| v1 | larger transformer, focal loss, early stopping on a 30-subject validation split | val AUC 0.619 ± 0.021 (5 seeds) |
+| – | the validation split turned out to be unrepresentative (the brain-volume baseline scored 0.41 on it) | moved to 5-fold CV |
+| v2 | smaller transformer, BCE, early stopping | CV AUC 0.672 (early stopping kept untrained epoch-1–3 models) |
+| **v3** | same as v2, fixed 60 epochs, keep the final model | **CV AUC 0.764 → frozen** |
+
+---
+
+## Repository layout
 
 ```
 src/
-  labels.py     ADNIMERGE.csv -> sMCI/pMCI and AD/CN label tables (+ image paths, FastSurfer volumes)
-  splits.py     subject-level splits + automatic leakage checker
-  dataset.py    MRI loading, hippocampal patch cropping, augmentation, train-only normalisation
-  model.py      DS-ConvFormer (global ResNet-18+SE, local hippocampal CNN, cross-attention, FiLM, aux head)
-  losses.py     focal / weighted BCE with label smoothing, auxiliary volume loss
-  train.py      stage 1 (AD vs CN) and stage 2 (sMCI vs pMCI) training
-  baselines.py  hippocampal-volume logistic regression, voxel linear SVM
-  evaluate.py   ensemble, temperature scaling, bootstrap CIs, DeLong / McNemar, external cohorts
-  explain.py    3D Grad-CAM, atlas-region attention, attention-volume correlation, randomisation check
-configs/        default.yaml (real data), smoke.yaml (synthetic test)
-tests/          synthetic data generator, end-to-end smoke test, leakage-checker tests
+  oasis_prepare.py      OASIS-1 -> labels (CDR 0 = CN, CDR >= 0.5 = AD), age >= 60, subject-level splits
+  make_cv_folds.py      5 stratified CV folds from the 158 non-test subjects
+  splits.py             subject-level splitting + automatic leakage checker
+  dataset.py            MRI loading, hippocampal patch cropping, augmentation, train-only normalisation
+  model.py              DS-ConvFormer (global ResNet-18+SE+GN, shared local CNN, asymmetry tokens,
+                        cross-attention fusion, gate, FiLM)
+  losses.py             BCE / focal loss, auxiliary volume loss
+  train.py              training (AMP, grad accumulation, --cv, crash-safe --resume)
+  run_cv.py             runs all folds, skips finished ones, resumes automatically after a crash
+  cv_summary.py         pooled out-of-fold AUC + bootstrap CI, per-fold table, baseline on the same folds
+  baselines.py          brain-volume logistic regression, voxel linear SVM
+  evaluate.py           fold ensemble, temperature + threshold from OOF predictions, bootstrap CIs,
+                        DeLong / McNemar (Holm), confusion matrix
+  explain_occlusion.py  occlusion-sensitivity maps and region ranking
+  explain_oasis.py      Grad-CAM, hippocampal enrichment, randomisation check, fusion gate
+  labels.py, explain.py ADNI versions (labels from ADNIMERGE, atlas-based Grad-CAM)
+configs/
+  oasis_v3.yaml         final configuration
+  oasis_v3_no*.yaml     the four ablations
+  oasis_v2.yaml, oasis_rtx3050.yaml (v1), default.yaml (ADNI), smoke.yaml (synthetic test)
+tests/                  synthetic data generator, end-to-end smoke test, leakage-checker tests
+runs_*/cv_summary.json  cross-validation summary of every run reported above
+results_oasis_v3/       test metrics (metrics.json), figures, explainability summaries
+docs/figures/           figures used in this README
 ```
 
-## 1. Install
+## Reproduce
+
+### 1. Install
 
 ```bash
+python -m venv .venv
+.venv\Scripts\activate          # Windows  (Linux/macOS: source .venv/bin/activate)
+pip install torch --index-url https://download.pytorch.org/whl/cu126   # pick the CUDA build for your GPU
 pip install -r requirements.txt
-# preprocessing tools (Linux): https://aramislab.paris.inria.fr/clinica/docs/public/latest/
-pip install clinica clinicadl
+python tests/run_smoke_test.py  # optional: full pipeline on synthetic data (CPU, a few minutes)
 ```
 
-Check the pipeline runs before using real data (CPU, about 5 minutes):
+### 2. Data
+
+Download OASIS-1 (cross-sectional, discs 1–12) from <https://sites.wustl.edu/oasisbrains/> and extract it into the project folder. You must accept the OASIS data use terms. **The data is not included in this repository.**
 
 ```bash
-bash tests/run_smoke_test.sh
+python src/oasis_prepare.py --oasis-root . --out data_oasis
+python src/make_cv_folds.py --splits-dir data_oasis/splits
 ```
 
-## 2. Preprocess ADNI (and AIBL)
+### 3. Cross-validation (model selection), about 5.5 h on an RTX 3050
 
 ```bash
-clinica convert adni-to-bids  ADNI_raw/ ADNI_clinical/ bids/
-clinica run t1-linear bids/ caps/            # N4 bias correction + affine to MNI152NLin2009cSym + crop
-clinicadl quality-check t1-linear caps/ qc.tsv
+python src/run_cv.py --config configs/oasis_v3.yaml --seed 0
 ```
-Optional: skull-strip with HD-BET or SynthStrip, and run FastSurfer to get a CSV with
-`ptid, hippo_l, hippo_r` (hippocampal volumes in mm³) for the auxiliary task and baseline B1.
 
-**Check the hippocampal patch centres once.** `HIPPO_MNI` in `src/dataset.py` holds approximate MNI
-coordinates. Open one preprocessed scan with the left patch outlined (or compare with your atlas's
-hippocampus label) and adjust if the 48 mm patch doesn't cover the hippocampus.
+The run is safe to restart: finished folds are skipped and an interrupted fold resumes from its last epoch.
 
-## 3. Labels and splits
+### 4. Final test evaluation (run once, after the configuration is frozen)
 
 ```bash
-python src/labels.py --adnimerge ADNIMERGE.csv --caps caps/ --volumes fastsurfer_volumes.csv --out data/labels
-python src/splits.py --mci data/labels/mci.tsv --adcn data/labels/adcn.tsv --out data/splits --k 5
+python src/baselines.py --train data_oasis/splits/adcn_train.tsv --val data_oasis/splits/adcn_val.tsv \
+    --test data_oasis/splits/adcn_test.tsv --cache-dir data_oasis/cache --out results_oasis/baseline_preds.csv
+python src/evaluate.py --config configs/oasis_v3.yaml --checkpoints "runs_oasis_v3/adcn_cv*_seed0/best.pt" \
+    --oof runs_oasis_v3/oof_preds.csv --test data_oasis/splits/adcn_test.tsv \
+    --baselines results_oasis/baseline_preds.csv --out results_oasis_v3
 ```
-Build the AIBL table the same way (same 36-month rule) and keep it aside as the external set.
 
-## 4. Train
+### 5. Ablations and explainability
 
 ```bash
-# stage 1: AD vs CN pre-training (MCI test subjects are removed automatically)
-python src/train.py --config configs/default.yaml --stage adcn --seed 0
-
-# stage 2: sMCI vs pMCI, 5 seeds per fold
-for s in 0 1 2 3 4; do
-  python src/train.py --config configs/default.yaml --stage mci --fold 0 --seed $s --init runs/adcn_seed0/best.pt
-done
+python src/run_cv.py --config configs/oasis_v3_noLocal.yaml --seed 0      # also noAsym, noXattn, noClinical
+python src/explain_occlusion.py --checkpoints "runs_oasis_v3/adcn_cv*_seed0/best.pt" \
+    --data data_oasis/splits/adcn_test.tsv --config configs/oasis_v3.yaml --out results_oasis_v3/occlusion
+python src/explain_oasis.py --checkpoints "runs_oasis_v3/adcn_cv*_seed0/best.pt" \
+    --data data_oasis/splits/adcn_test.tsv --config configs/oasis_v3.yaml --out results_oasis_v3/explain
 ```
-Every run starts with the leakage checker and stops if any check fails. Optional MedicalNet weights:
-set `medicalnet_weights:` in the config (only conv weights transfer, since the model uses GroupNorm).
-GPU memory: `img_size: 128` needs about 24 GB at batch size 4; use `img_size: 96` on a 12 GB GPU.
 
-## 5. Evaluate
-
-```bash
-python src/baselines.py --train data/splits/mci_fold0_train.tsv --val data/splits/mci_fold0_val.tsv \
-    --test data/splits/mci_test.tsv --out results/baseline_preds.csv
-python src/evaluate.py --config configs/default.yaml --checkpoints "runs/mci_fold0_seed*/best.pt" \
-    --val data/splits/mci_fold0_val.tsv --test data/splits/mci_test.tsv \
-    --external aibl=data/labels/aibl_mci.tsv --baselines results/baseline_preds.csv --tta --out results/
-```
-Temperature and threshold are fitted on the validation set only, then frozen for test and external sets.
-
-## 6. Explain
-
-```bash
-python src/explain.py --checkpoint runs/mci_fold0_seed0/best.pt --data data/splits/mci_test.tsv \
-    --atlas AAL3v1_1mm.nii.gz --atlas-labels aal3_labels.csv --out results/explain
-```
-The atlas must be in the same MNI space as the t1-linear images. `aal3_labels.csv` needs columns `index,name`.
-
-## 7. Ablations (paper Table 3)
-
-Copy `configs/default.yaml` and change one flag per run:
-
-| Ablation | Config change |
-|---|---|
-| Global stream only (improved 3D ResNet) | `use_local: false` |
-| Local stream only | `use_global: false` |
-| Concatenation instead of cross-attention | `use_cross_attn: false` |
-| No asymmetry tokens | `use_asymmetry: false` |
-| MRI only (no FiLM) | `use_clinical: false` |
-| No auxiliary volume task | `train.aux_weight: 0` |
-| No AD/CN pre-training | stage 2 without `--init` |
-| Weighted BCE instead of focal | `train.loss: bce` |
-| Mixup | `train.mixup_alpha: 0.2` |
-
-Use `--run-name` so ablation runs don't overwrite each other.
+Do not run training and explainability at the same time on a 4 GB GPU.
 
 ## Guardrails built in
 
-- Subject-level splits; one baseline scan per subject; automatic leakage checker on every run
-- AD/CN pre-training excludes every MCI test subject
+- Subject-level splits, one scan per subject, and an automatic leakage checker before every run
+- Model selection by cross-validation only; the test set is evaluated once
+- Temperature and threshold fitted on out-of-fold predictions, never on test data
 - Hippocampal patches cropped at fixed atlas coordinates (no learned step)
-- Clinical and volume normalisation statistics from the training fold only
-- No cognitive scores (MMSE, CDR, ADAS) as inputs
-- Threshold and temperature chosen on validation only; external cohorts never used for training or tuning
-- No left-right flip augmentation (would erase the asymmetry signal)
+- Clinical normalisation statistics from the training fold only
+- No cognitive scores (MMSE, CDR) as inputs
+- No left-right flip augmentation, which would erase the asymmetry signal
 
-ADNI data may not be redistributed: keep `data/`, `caps/` and `runs/` out of public repositories.
+## Future work: ADNI / AIBL
+
+The code also supports the original target task, predicting MCI-to-AD conversion (sMCI vs. pMCI within 36 months) on ADNI with AIBL as an external cohort. That needs Clinica `t1-linear` preprocessing, `src/labels.py`, `configs/default.yaml` and two-stage training (`--stage adcn`, then `--stage mci --init ...`). ADNI and AIBL data may not be redistributed: keep `data/`, `caps/`, `bids/` and `runs/` out of public repositories.
+
+## Acknowledgment
+
+Data were provided by OASIS-1: Cross-Sectional (Principal Investigators: D. Marcus, R. Buckner, J. Csernansky, J. Morris; P50 AG05681, P01 AG03991, P01 AG026276, R01 AG021910, P20 MH071616, U24 RR021382). Reference: D. S. Marcus *et al.*, "Open Access Series of Imaging Studies (OASIS): Cross-sectional MRI data in young, middle aged, nondemented, and demented older adults," *J. Cognitive Neuroscience*, 19(9), 2007.
+
+AI assistance was used for parts of the code, the writing and figure preparation. All experiments were run by the authors on their own hardware.

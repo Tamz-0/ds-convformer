@@ -1,0 +1,56 @@
+{
+  "oof_auc": 0.691025641025641,
+  "ci": [
+    0.6059048880721966,
+    0.7709334549737411
+  ],
+  "n": 158,
+  "folds_done": 5,
+  "per_fold": [
+    {
+      "fold": 0,
+      "seed": 0,
+      "finished": true,
+      "best_val_auc": 0.828,
+      "best_epoch": 17,
+      "final_val_auc": 0.785,
+      "epochs_run": 60
+    },
+    {
+      "fold": 1,
+      "seed": 0,
+      "finished": true,
+      "best_val_auc": 0.788,
+      "best_epoch": 34,
+      "final_val_auc": 0.788,
+      "epochs_run": 60
+    },
+    {
+      "fold": 2,
+      "seed": 0,
+      "finished": true,
+      "best_val_auc": 0.792,
+      "best_epoch": 4,
+      "final_val_auc": 0.627,
+      "epochs_run": 60
+    },
+    {
+      "fold": 3,
+      "seed": 0,
+      "finished": true,
+      "best_val_auc": 0.796,
+      "best_epoch": 35,
+      "final_val_auc": 0.717,
+      "epochs_run": 60
+    },
+    {
+      "fold": 4,
+      "seed": 0,
+      "finished": true,
+      "best_val_auc": 0.75,
+      "best_epoch": 32,
+      "final_val_auc": 0.733,
+      "epochs_run": 60
+    }
+  ]
+}

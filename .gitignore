@@ -34,7 +34,9 @@ AIBL*/
 
 # ===== Training outputs / checkpoints =====
 runs/
-runs_*/
+# run folders: keep only the small summary table of each run
+runs_*/*
+!runs_*/cv_summary.json
 results/
 synthetic/
 *.pt
@@ -53,3 +55,10 @@ desktop.ini
 # ===== Local temp =====
 tmp/
 *.tmp
+
+# ===== Results: commit summary numbers and figures, not per-subject data =====
+results_*/**/*.nii.gz
+results_*/**/preds_*.csv
+results_*/**/subject*.csv
+results_*/**/subjects.csv
+results_oasis/baseline_preds.csv

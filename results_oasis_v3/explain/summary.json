@@ -1,0 +1,20 @@
+{
+  "n_subjects": 40,
+  "n_models": 5,
+  "threshold": 0.5,
+  "hippo_enrichment_mean": 0.9983121674850512,
+  "hippo_enrichment_median": 1.0088770144941066,
+  "hippo_enrichment_wilcoxon_p_vs_1": 0.35409228332900966,
+  "hippo_enrichment_by_group": {
+    "AD_wrong": 1.072,
+    "AD_correct": 0.906,
+    "CN_wrong": 1.097,
+    "CN_correct": 1.023
+  },
+  "randomisation_check_mean_spearman": 0.13383393569085147,
+  "randomisation_check_note": "near 0 = maps depend on the learned weights (passes the sanity check)",
+  "mean_gate": {
+    "global": 0.4978364109992981,
+    "local": 0.5021635890007019
+  }
+}

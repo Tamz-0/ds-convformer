@@ -6,6 +6,12 @@ Evaluate a DS-ConvFormer ensemble on the internal test set and external cohorts.
       --val data/splits/mci_fold0_val.tsv --test data/splits/mci_test.tsv \
       --external aibl=data/labels/aibl_mci.tsv --baselines results/baseline_preds.csv --out results/
 
+Cross-validated models (OASIS AD/CN): the 5 fold models form the ensemble, and temperature + threshold
+are fitted on their pooled OUT-OF-FOLD predictions (written by cv_summary.py) instead of a single val split:
+  python src/evaluate.py --config configs/oasis_v2.yaml --checkpoints "runs_oasis_v2/adcn_cv*_seed0/best.pt" \
+      --oof runs_oasis_v2/oof_preds.csv --test data_oasis/splits/adcn_test.tsv \
+      --baselines results_oasis/baseline_preds.csv --out results_oasis_v2
+
 What it does
   * runs every checkpoint (5 seeds = deep ensemble), optional test-time augmentation
   * fits temperature scaling + the Youden threshold on the VALIDATION set only, then freezes them
@@ -267,7 +273,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="configs/default.yaml")
     ap.add_argument("--checkpoints", required=True, help='glob, e.g. "runs/mci_fold0_seed*/best.pt"')
-    ap.add_argument("--val", required=True, help="validation TSV used ONLY for temperature + threshold")
+    ap.add_argument("--val", default=None, help="validation TSV used ONLY for temperature + threshold")
+    ap.add_argument("--oof", default=None, help="CV out-of-fold predictions (oof_preds.csv from cv_summary.py); "
+                                                 "replaces --val for temperature + threshold")
     ap.add_argument("--test", required=True)
     ap.add_argument("--external", nargs="*", default=[], help="name=path.tsv pairs, evaluated once")
     ap.add_argument("--baselines", default=None, help="CSV: ptid, <baseline1>, <baseline2>... probabilities on test")
@@ -284,13 +292,18 @@ def main():
     lab = {"sMCI": 0, "pMCI": 1, "CN": 0, "AD": 1}
     print(f"[eval] ensemble of {len(ckpts)} models on {dev}")
 
-    # ---- calibration on validation only
-    val_df = pd.read_csv(a.val, sep="\t")
-    vl, _ = ensemble_logits(ckpts, val_df, cfg, dev, a.tta)
-    vy = val_df["label"].map(lab).values
-    T = fit_temperature(vl.mean(0), vy)
-    thr = youden_threshold(sigmoid(vl.mean(0) / T), vy)
-    print(f"[eval] temperature={T:.3f} threshold={thr:.3f} (fitted on validation)")
+    # ---- calibration on validation (or out-of-fold CV predictions) only
+    if a.oof:
+        oof = pd.read_csv(a.oof)
+        v_logit, vy, src = oof["logit"].values, oof["label"].values.astype(int), f"{len(oof)} out-of-fold CV predictions"
+    else:
+        assert a.val, "give --val or --oof"
+        val_df = pd.read_csv(a.val, sep="\t")
+        vl, _ = ensemble_logits(ckpts, val_df, cfg, dev, a.tta)
+        v_logit, vy, src = vl.mean(0), val_df["label"].map(lab).values, "validation"
+    T = fit_temperature(v_logit, vy)
+    thr = youden_threshold(sigmoid(v_logit / T), vy)
+    print(f"[eval] temperature={T:.3f} threshold={thr:.3f} (fitted on {src})")
 
     sets = {"internal_test": pd.read_csv(a.test, sep="\t")}
     for e in a.external:

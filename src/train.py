@@ -7,6 +7,10 @@ Stage 2 (sMCI vs pMCI fine-tuning, one run per fold and seed):
   python src/train.py --config configs/default.yaml --stage mci --fold 0 --seed 0 \
       --init runs/adcn_seed0/best.pt
 
+Cross-validation for model selection (AD/CN, uses adcn_cv{k}_*.tsv from make_cv_folds.py):
+  python src/train.py --config configs/oasis_v2.yaml --stage adcn --cv --fold 0 --seed 0
+  -> runs_.../adcn_cv0_seed0/ with best.pt, history.csv, val_preds.csv (out-of-fold predictions), done.json
+
 Every run calls the leakage checker first and stops if it fails.
 """
 from __future__ import annotations
@@ -53,11 +57,14 @@ def read(p):
     return pd.read_csv(p, sep="\t")
 
 
-def load_stage_tables(cfg, stage, fold):
+def load_stage_tables(cfg, stage, fold, cv=False):
     d = cfg["splits_dir"]
     # MCI test set (ADNI). For AD/CN-only cohorts such as OASIS-1, the AD/CN test split plays that role.
     test = read(f"{d}/mci_test.tsv") if os.path.exists(f"{d}/mci_test.tsv") else read(f"{d}/adcn_test.tsv")
-    if stage == "adcn":
+    if stage == "adcn" and cv:
+        train, val = read(f"{d}/adcn_cv{fold}_train.tsv"), read(f"{d}/adcn_cv{fold}_val.tsv")
+        check_leakage(train, val, test, pretrain=pd.concat([train, val]))
+    elif stage == "adcn":
         train, val = read(f"{d}/adcn_train.tsv"), read(f"{d}/adcn_val.tsv")
         check_leakage(train, val, test, pretrain=pd.concat([train, val]))
     else:
@@ -100,6 +107,9 @@ def main():
     ap.add_argument("--init", default=None, help="checkpoint to start from (stage-1 best.pt for stage mci)")
     ap.add_argument("--run-name", default=None)
     ap.add_argument("--epochs", type=int, default=None, help="override config (useful for smoke tests)")
+    ap.add_argument("--cv", action="store_true", help="AD/CN cross-validation: use adcn_cv{fold}_train/val.tsv")
+    ap.add_argument("--resume", action="store_true",
+                    help="continue from last.pt in the run folder (saved after every epoch) if it exists")
     a = ap.parse_args()
 
     cfg = yaml.safe_load(open(a.config))
@@ -109,11 +119,16 @@ def main():
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     amp = dev.type == "cuda"
 
-    name = a.run_name or (f"adcn_seed{a.seed}" if a.stage == "adcn" else f"mci_fold{a.fold}_seed{a.seed}")
+    if a.run_name:
+        name = a.run_name
+    elif a.stage == "adcn":
+        name = f"adcn_cv{a.fold}_seed{a.seed}" if a.cv else f"adcn_seed{a.seed}"
+    else:
+        name = f"mci_fold{a.fold}_seed{a.seed}"
     out_dir = os.path.join(cfg["out_dir"], name)
     os.makedirs(out_dir, exist_ok=True)
 
-    train_df, val_df = load_stage_tables(cfg, a.stage, a.fold)
+    train_df, val_df = load_stage_tables(cfg, a.stage, a.fold, a.cv)
     stats = NormStats.from_train(train_df)          # training-set statistics only
     stats.save(os.path.join(out_dir, "norm_stats.json"))
 
@@ -151,9 +166,19 @@ def main():
         opt, lambda s: (s + 1) / max(1, warm) if s < warm else 0.5 * (1 + math.cos(math.pi * (s - warm) / max(1, total - warm))))
     scaler = torch.amp.GradScaler(enabled=amp)
 
-    best, best_ep, history = -1.0, -1, []
+    best, best_ep, history, start_ep = -1.0, -1, [], 0
     sel = tcfg["select_metric"]
-    for ep in range(epochs):
+    last_path = os.path.join(out_dir, "last.pt")
+    if a.resume and os.path.exists(last_path):
+        st = torch.load(last_path, map_location="cpu", weights_only=False)
+        model.load_state_dict(st["model"])
+        opt.load_state_dict(st["opt"])
+        sched.load_state_dict(st["sched"])
+        scaler.load_state_dict(st["scaler"])
+        best, best_ep, history, start_ep = st["best"], st["best_ep"], st["history"], st["epoch"] + 1
+        random.setstate(st["py_rng"]); np.random.set_state(st["np_rng"]); torch.set_rng_state(st["torch_rng"])
+        print(f"[resume] continuing from epoch {start_ep} (best val {sel} {best:.4f} at epoch {best_ep})")
+    for ep in range(start_ep, epochs):
         model.set_early_frozen(ep < scfg["freeze_early_epochs"])
         model.train()
         t0, run_loss = time.time(), 0.0
@@ -182,23 +207,42 @@ def main():
                 sched.step()
             run_loss += loss.item()
 
-        vl, vy, _ = predict(model, va_dl, dev, amp)
+        vl, vy, vp = predict(model, va_dl, dev, amp)
         m = metrics(vl, vy)
         rec = {"epoch": ep, "loss": run_loss / max(1, len(tr_dl)), **{f"val_{k}": v for k, v in m.items()},
                "time_s": round(time.time() - t0, 1)}
         history.append(rec)
         print(json.dumps(rec))
+        pd.DataFrame(history).to_csv(os.path.join(out_dir, "history.csv"), index=False)  # survives a closed terminal
         score = m[sel] if not np.isnan(m[sel]) else -1
-        if score > best:
-            best, best_ep = score, ep
+        # selection: "best" = keep the epoch with the highest validation score (early stopping);
+        #            "last" = train a fixed number of epochs and keep the final model (no selection on
+        #                     validation, so out-of-fold scores are not optimistically biased)
+        keep_last = tcfg.get("selection", "best") == "last"
+        if keep_last or score > best:
+            best, best_ep = score, ep          # in "last" mode this simply tracks the latest epoch
             torch.save({"model": model.state_dict(), "model_cfg": asdict(mc), "epoch": ep, "val": m,
                         "stage": a.stage, "fold": a.fold, "seed": a.seed}, os.path.join(out_dir, "best.pt"))
-        elif ep - best_ep >= tcfg["patience"]:
+            # validation predictions of the kept epoch (= out-of-fold predictions in CV mode)
+            pd.DataFrame({"ptid": vp, "label": vy.astype(int), "logit": vl}).to_csv(
+                os.path.join(out_dir, "val_preds.csv"), index=False)
+        elif ep - best_ep >= tcfg["patience"] and ep + 1 >= tcfg.get("min_epochs", 0):
             print(f"[early stop] no {sel} improvement for {tcfg['patience']} epochs")
             break
+        # full training state after every epoch, so a crash or closed terminal can resume (--resume)
+        torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "sched": sched.state_dict(),
+                    "scaler": scaler.state_dict(), "epoch": ep, "best": best, "best_ep": best_ep,
+                    "history": history, "py_rng": random.getstate(), "np_rng": np.random.get_state(),
+                    "torch_rng": torch.get_rng_state()}, last_path + ".tmp")
+        os.replace(last_path + ".tmp", last_path)
 
     pd.DataFrame(history).to_csv(os.path.join(out_dir, "history.csv"), index=False)
-    print(f"[done] best val {sel} = {best:.4f} at epoch {best_ep} -> {out_dir}/best.pt")
+    if os.path.exists(last_path):
+        os.remove(last_path)  # finished: the resume state is no longer needed (saves ~0.4 GB per run)
+    with open(os.path.join(out_dir, "done.json"), "w") as f:
+        json.dump({"best_" + sel: best, "best_epoch": best_ep, "epochs_run": len(history)}, f)
+    print(f"[done] {'final' if tcfg.get('selection', 'best') == 'last' else 'best'} val {sel} = {best:.4f} "
+          f"at epoch {best_ep} -> {out_dir}/best.pt")
 
 
 if __name__ == "__main__":
