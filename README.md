@@ -4,7 +4,7 @@
 
 DS-ConvFormer pairs a whole-brain 3D ResNet with a weight-shared encoder of mirrored left and right hippocampal patches (plus their absolute difference). The two streams are fused by cross-attention and conditioned on age, sex and education through FiLM. It trains on a 4 GB laptop GPU (NVIDIA RTX 3050).
 
-Capstone project, School of Computer Science and Engineering, Lovely Professional University. Team: Taha Murad Zaman, Saket Kumar Singh, Raunak Raj, Soham Biswas and Utsav Mukherjee. Supervisor: Dr. Nahita Pathania.
+Capstone project by Taha Murad Zaman, School of Computer Science and Engineering, Lovely Professional University. Supervisor: Dr. Nahita Pathania.
 
 ---
 
@@ -153,4 +153,4 @@ The code also supports the original target task, predicting MCI-to-AD conversion
 
 Data were provided by OASIS-1: Cross-Sectional (Principal Investigators: D. Marcus, R. Buckner, J. Csernansky, J. Morris; P50 AG05681, P01 AG03991, P01 AG026276, R01 AG021910, P20 MH071616, U24 RR021382). Reference: D. S. Marcus *et al.*, "Open Access Series of Imaging Studies (OASIS): Cross-sectional MRI data in young, middle aged, nondemented, and demented older adults," *J. Cognitive Neuroscience*, 19(9), 2007.
 
-AI assistance was used for parts of the code, the writing and figure preparation. All experiments were run by the authors on their own hardware.
+AI assistance was used for parts of the code, the writing and figure preparation. All experiments were run by the author on his own hardware.
